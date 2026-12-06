@@ -1,0 +1,279 @@
+@import "tailwindcss";
+
+/* ==================================================================
+   Sistema de diseño — "Modern Dark"
+
+   Estilo recomendado por la skill de UI para herramientas de
+   desarrollo y dashboards operativos. Tres reglas lo gobiernan:
+
+   1. Nada de negro puro (#000) — produce smear en OLED y aplana la
+      jerarquía. La base es #050506.
+   2. La profundidad vive en el marco: cristal en el chrome, sombra y
+      borde fino en las tarjetas. Las superficies con datos densos son
+      opacas; desenfocar detrás de una tabla de cifras cuesta
+      legibilidad.
+   3. El acento de marca no es un color de serie. Las series tienen su
+      propia paleta, validada para daltonismo.
+
+   Contrastes medidos sobre la tarjeta (#0e0e11):
+     ink 16.5 · ink-2 9.7 · ink-3 5.9 · accent-text 6.9 · code 10.7
+   El acento sólido (#5E6AD2) mide 4.1 — vale para iconos y rellenos
+   (≥3), no para texto. Para texto se usa `accent-text`.
+   ================================================================== */
+
+@theme {
+  /* Planos y superficies */
+  --color-plane:      #050506;
+  --color-surface:    #0a0a0c;
+  --color-surface-2:  #0e0e11;
+  --color-elevated:   #16161a;
+  --color-hover:      #1c1c21;
+
+  /* Tinta */
+  --color-ink:        #ededef;
+  --color-ink-2:      #b4b8c2;
+  --color-ink-3:      #8a8f98;
+
+  /* Líneas */
+  --color-line:       rgba(255, 255, 255, 0.08);
+  --color-line-2:     rgba(255, 255, 255, 0.16);
+
+  /* Acento: relleno vs texto, separados por contraste */
+  --color-accent:      #5e6ad2;
+  --color-accent-text: #8b95e8;
+  --color-accent-dim:  #434d9e;
+
+  /* Código */
+  --color-code:    #9dc4f3;
+  --color-code-fg: #cfd6de;
+
+  /* Series de datos (orden fijo, nunca ciclado) */
+  --color-s1: #3987e5;
+  --color-s2: #d95926;
+  --color-s3: #199e70;
+  --color-s4: #c98500;
+
+  /* Estado (reservados — nunca se usan como serie) */
+  --color-good:     #0ca30c;
+  --color-warning:  #fab219;
+  --color-serious:  #ec835a;
+  --color-critical: #d03b3b;
+
+  /* Tipografía */
+  --font-sans: "Fira Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Fira Code", ui-monospace, "Cascadia Code", "Consolas", monospace;
+
+  --radius-card: 16px;
+}
+
+/* Curva de entrada única para todo: nada se mueve con otro ritmo. */
+:root {
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+html, body, #root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--color-plane);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ------------------------------------------------------------------
+   Luz ambiental
+   Le da al cristal del chrome algo que refractar y evita que el fondo
+   se lea como un rectángulo muerto. Las manchas respiran muy despacio;
+   con reduced-motion se quedan quietas.
+   ------------------------------------------------------------------ */
+
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  filter: blur(90px);
+}
+
+body::before {
+  top: -22vh;
+  left: -12vw;
+  width: 70vw;
+  height: 70vh;
+  background: radial-gradient(circle, rgba(94, 106, 210, 0.16), transparent 68%);
+  animation: drift-a 34s ease-in-out infinite alternate;
+}
+
+body::after {
+  right: -16vw;
+  bottom: -26vh;
+  width: 66vw;
+  height: 66vh;
+  background: radial-gradient(circle, rgba(25, 158, 112, 0.09), transparent 68%);
+  animation: drift-b 42s ease-in-out infinite alternate;
+}
+
+@keyframes drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(5vw, 4vh, 0) scale(1.1); }
+}
+@keyframes drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.08); }
+  to   { transform: translate3d(-4vw, -3vh, 0) scale(1); }
+}
+
+#root {
+  position: relative;
+  z-index: 1;
+}
+
+/* ------------------------------------------------------------------
+   Capas
+   ------------------------------------------------------------------ */
+
+/* Chrome translúcido: sidebar, barra superior, panel lateral. */
+.chrome {
+  background-color: color-mix(in oklab, var(--color-surface) 72%, transparent);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+/* Cuando el chrome deja de empujar y pasa a flotar (pantallas angostas),
+   el cristal sobre un velo oscuro se funde con el fondo: ahí necesita
+   cuerpo propio y una sombra que lo despegue. */
+@media (width < 64rem) {
+  .chrome-overlay {
+    background-color: #111116;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 0 70px rgba(0, 0, 0, 0.75);
+  }
+}
+
+/* Tarjeta de datos: opaca, borde fino, brillo superior y sombra suave. */
+.card-depth {
+  background-color: var(--color-surface-2);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 16px 40px -16px rgba(0, 0, 0, 0.8);
+}
+
+/* Realce para la tarjeta que debe leerse primero. */
+.card-accent {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 16px 40px -16px rgba(0, 0, 0, 0.8),
+    0 0 0 1px rgba(94, 106, 210, 0.22),
+    0 0 48px -14px rgba(94, 106, 210, 0.42);
+}
+
+/* Botón primario: degradado sutil y halo tenue, nunca un bloque plano. */
+.btn-primary {
+  background-image: linear-gradient(180deg, #6b76dd 0%, #5059bd 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 6px 18px -8px rgba(94, 106, 210, 0.65);
+}
+.btn-primary:hover {
+  background-image: linear-gradient(180deg, #7a84e4 0%, #5d66cd 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    0 8px 22px -8px rgba(94, 106, 210, 0.8);
+}
+.btn-primary:active {
+  background-image: linear-gradient(180deg, #5059bd 0%, #434d9e 100%);
+}
+.btn-primary:disabled {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Respuesta al pulsar: 0.97 y vuelta. No altera el espacio que ocupa. */
+.press {
+  transition:
+    transform 140ms var(--ease-out-soft),
+    background-color 160ms var(--ease-out-soft),
+    border-color 160ms var(--ease-out-soft),
+    color 160ms var(--ease-out-soft),
+    box-shadow 160ms var(--ease-out-soft);
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Etiqueta técnica: versalitas en monoespaciada, el guiño "dev tool". */
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
+}
+
+/* ------------------------------------------------------------------
+   Accesibilidad y detalles
+   ------------------------------------------------------------------ */
+
+:where(button, a, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background-color: rgba(255, 255, 255, 0.26); }
+*::-webkit-scrollbar-track { background: transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+  .press:active:not(:disabled) { transform: none; }
+}
+
+@keyframes caret-blink { 0%, 100% { opacity: 1 } 50% { opacity: 0 } }
+.caret-stream::after {
+  content: "▍";
+  margin-left: 1px;
+  color: var(--color-accent-text);
+  animation: caret-blink 1s step-end infinite;
+}
+
+/* Pulso del indicador "en vivo". */
+@keyframes live-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(12, 163, 12, 0.5); }
+  70%  { box-shadow: 0 0 0 7px rgba(12, 163, 12, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(12, 163, 12, 0); }
+}
+.live-dot { animation: live-pulse 2s ease-out infinite; }
+
+/* Entrada de filas nuevas en el stream en vivo: nunca llega a invisible,
+   para que el tope del feed no parpadee cuando entran varias seguidas. */
+@keyframes row-in {
+  from { opacity: 0.35; transform: translateY(-4px); }
+  to   { opacity: 1; transform: none; }
+}
+.row-in { animation: row-in 180ms var(--ease-out-soft); }

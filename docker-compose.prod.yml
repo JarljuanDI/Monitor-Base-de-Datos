@@ -1,0 +1,124 @@
+# Sentinel DB en un servidor.
+#
+#     docker compose -f docker-compose.prod.yml up -d
+#
+# Tres diferencias con `docker-compose.yml`, y las tres a propósito:
+#
+#   1. **No hay base de demostración.** En producción se vigila una base que
+#      ya existe, y se apunta a ella con DATABASE_URL. Dejar aquí el
+#      Postgres de juguete con sus 805.000 filas sería arrastrar un servicio
+#      que nadie usa y que alguien acabaría confundiendo con la real.
+#
+#   2. **Caddy delante**, resolviendo el certificado solo. Sin TLS, la
+#      cookie de sesión y las contraseñas viajan en claro.
+#
+#   3. **Nada escucha en el host salvo 80 y 443.** Ni el puerto del backend
+#      ni el de la base: lo que no está publicado no se puede alcanzar desde
+#      fuera, y eso es una defensa que no depende de acordarse del
+#      cortafuegos.
+
+name: sentinel
+
+services:
+  # ------------------------------------------------------------------
+  # TLS y puerta de entrada
+  # ------------------------------------------------------------------
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      # El 80 tiene que ser el 80 para que Let's Encrypt pueda validar.
+      # Cambiarlos solo sirve para probar en local, o si ya hay otro proxy
+      # delante que termina el TLS.
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"  # HTTP/3
+    environment:
+      SENTINEL_DOMAIN: ${SENTINEL_DOMAIN:?define SENTINEL_DOMAIN en el .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Los certificados tienen que sobrevivir al contenedor: Let's Encrypt
+      # limita cuántas veces puedes pedir el mismo, y sin este volumen cada
+      # redespliegue gasta una de esas veces.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # Frontend: el mismo nginx que en desarrollo, sin publicar puertos
+  # ------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      args:
+        VITE_AI_ENDPOINT: /api/diagnose
+    image: sentinel-db-web
+    expose:
+      - "80"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # Backend
+  # ------------------------------------------------------------------
+  api:
+    build: ./api
+    image: sentinel-db-api
+    environment:
+      # La base real. El esquema decide el motor:
+      #   postgres://usuario:clave@host:5432/basedatos
+      #   oracle://usuario:clave@host:1521/servicio
+      DATABASE_URL: ${DATABASE_URL:?define DATABASE_URL en el .env}
+
+      # Detrás de HTTPS, la cookie va marcada Secure.
+      COOKIE_SECURE: "true"
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES-480}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS-24}
+
+      # Primer arranque. Sin ADMIN_PASSWORD se genera una y se imprime una
+      # sola vez:  docker compose -f docker-compose.prod.yml logs api
+      ADMIN_USERNAME: ${ADMIN_USERNAME-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD-}
+
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY-}
+      AI_MODEL: ${AI_MODEL-claude-opus-5-5}
+      AI_EFFORT: ${AI_EFFORT-high}
+      AI_REDACT: ${AI_REDACT-true}
+      AI_EXCLUDED_OBJECTS: ${AI_EXCLUDED_OBJECTS-}
+
+      ALLOW_KILL_SESSION: ${ALLOW_KILL_SESSION-false}
+      ALLOW_EXECUTE_SCRIPT: ${ALLOW_EXECUTE_SCRIPT-false}
+
+      # Quién avisa si lo que se cae es Sentinel. Sin esto, su muerte es
+      # silenciosa, y el silencio se parece demasiado a que todo va bien.
+      HEARTBEAT_URL: ${HEARTBEAT_URL-}
+      HEARTBEAT_SECONDS: ${HEARTBEAT_SECONDS-60}
+
+      SAMPLE_SECONDS: ${SAMPLE_SECONDS-15}
+      HISTORY_DAYS: ${HISTORY_DAYS-30}
+      HISTORY_INCIDENT_DAYS: ${HISTORY_INCIDENT_DAYS-180}
+
+      INSTANCE_NAME: ${INSTANCE_NAME-}
+      PUBLIC_URL: https://${SENTINEL_DOMAIN}
+
+      AUDIT_FILE: /app/data/audit.jsonl
+      USERS_FILE: /app/data/users.json
+      CONFIG_FILE: /app/data/config.json
+      HISTORY_FILE: /app/data/historia.db
+      PORT: "8787"
+    volumes:
+      # Usuarios, secretos de los canales, auditoría e histórico. Es lo
+      # único irreemplazable de todo el despliegue: respáldalo.
+      - datos:/app/data
+    expose:
+      - "8787"
+    restart: unless-stopped
+
+volumes:
+  datos:
+  caddy_data:
+  caddy_config:

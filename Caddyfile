@@ -1,0 +1,49 @@
+# TLS para Sentinel DB.
+#
+# Caddy se pone delante y resuelve el certificado solo. Detrás queda el
+# mismo nginx que ya sirve en desarrollo: así lo único que cambia entre lo
+# que probamos y lo que corre en el servidor es el TLS, y no una cadena
+# distinta de proxies con su propio juego de sorpresas.
+
+{$SENTINEL_DOMAIN:localhost} {
+
+	# Para un dominio interno que Let's Encrypt no puede validar —porque no
+	# resuelve desde internet— descomenta la línea de abajo: Caddy emite el
+	# certificado con su propia CA. Habrá que instalarla en los equipos, o
+	# vivir con el aviso del navegador.
+	#
+	#   docker compose -f docker-compose.prod.yml cp caddy:/data/caddy/pki/authorities/local/root.crt .
+	#
+	# tls internal
+
+	reverse_proxy web:80 {
+		# **Sobrescribir, no añadir.** nginx usa
+		# `$proxy_add_x_forwarded_for`, que concatena lo que llegue: si un
+		# cliente manda su propio X-Forwarded-For, quedaría el primero de
+		# la lista y el backend lo tomaría por la IP de origen. Eso
+		# ensuciaría la auditoría y dejaría sin efecto el freno a la
+		# fuerza bruta por IP. Aquí la cabecera se reemplaza por la IP
+		# real de la conexión.
+		header_up X-Forwarded-For {remote_host}
+
+		# Sin esto, Caddy acumula la respuesta antes de reenviarla y se
+		# rompen las dos cosas que van en streaming: la vista En vivo
+		# (SSE) y el diagnóstico del modelo, que llega por trozos.
+		flush_interval -1
+	}
+
+	header {
+		# Un año. Solo tiene sentido con un certificado que los navegadores
+		# acepten; con `tls internal` es inofensivo pero tampoco aporta.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# No se comprime aquí: nginx ya lo hace, y comprimir dos veces gasta CPU
+	# para no ganar nada.
+
+	log {
+		output stdout
+		format console
+	}
+}

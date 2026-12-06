@@ -1,0 +1,21 @@
+# El contexto de build de la imagen web es la raíz del repo, así que todo lo
+# que no entre en el bundle debe excluirse: además de pesar, cualquier cambio
+# en esos archivos invalidaría la caché de capas sin motivo.
+node_modules
+dist
+dist-analyze
+
+# El backend y la base tienen su propio contexto. Sin esta exclusión, tocar
+# una ruta del backend reconstruiría la imagen del frontend.
+api
+db
+
+.git
+.github
+.claude
+.vscode
+.env
+.env.*
+!.env.example
+npm-debug.log*
+*.md

@@ -1,0 +1,25 @@
+{
+  "name": "sentinel-db-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "probar:oracle": "node src/tools/probar-oracle.js",
+    "reset:admin": "node src/tools/reset-admin.js",
+    "start": "node src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "test:auth": "bash test/correr.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.74.0",
+    "@fastify/cors": "^11.1.0",
+    "fastify": "^5.6.1",
+    "nodemailer": "^10.2.1",
+    "oracledb": "^26.0.0",
+    "pg": "^8.16.3"
+  }
+}

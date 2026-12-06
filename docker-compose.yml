@@ -1,0 +1,131 @@
+services:
+  # ------------------------------------------------------------------
+  # Frontend: nginx sirviendo los estáticos y haciendo de proxy a /api
+  # ------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      args:
+        # Ruta relativa: nginx hace de proxy hacia `api`. La misma imagen
+        # sirve en cualquier ambiente sin recompilar.
+        VITE_AI_ENDPOINT: /api/diagnose
+    image: sentinel-db-web
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # Backend: guarda las credenciales, consulta la base, llama al modelo
+  # ------------------------------------------------------------------
+  api:
+    build: ./api
+    image: sentinel-db-api
+    environment:
+      # Se conecta con el rol de solo lectura que crea el init de la base,
+      # no con el superusuario. Es el mismo usuario que pide el modal de
+      # «Permisos necesarios».
+      DATABASE_URL: postgres://sentinel_ro:${SENTINEL_RO_PASSWORD}@db:5432/${POSTGRES_DB:-sentinel}
+
+      # Sin la key, /api/diagnose responde en modo demo y el resto funciona.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY-}
+      AI_MODEL: ${AI_MODEL-claude-opus-5-5}
+      AI_EFFORT: ${AI_EFFORT-high}
+
+      # Privacidad: tapar literales antes de enviar nada al modelo.
+      AI_REDACT: ${AI_REDACT-true}
+      AI_EXCLUDED_OBJECTS: ${AI_EXCLUDED_OBJECTS-}
+
+      # Permisos de escritura, apagados salvo que el operador los encienda.
+      ALLOW_KILL_SESSION: ${ALLOW_KILL_SESSION-false}
+      ALLOW_EXECUTE_SCRIPT: ${ALLOW_EXECUTE_SCRIPT-false}
+
+      # Primer arranque: si no pones ADMIN_PASSWORD, el backend genera una
+      # al azar y la imprime UNA VEZ en su log (docker compose logs api).
+      ADMIN_USERNAME: ${ADMIN_USERNAME-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD-}
+
+      # Cookie de sesión. Detrás de HTTPS ponlo en true; en http://localhost
+      # tiene que seguir en false o el navegador la descarta y nadie entra.
+      COOKIE_SECURE: ${COOKIE_SECURE-false}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES-480}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS-24}
+
+      # Cada cuánto se toma una muestra de métricas. Nada que ver con cada
+      # cuánto refresca el navegador: la serie existe sin nadie mirando.
+      # Vigilante externo. En desarrollo se deja vacío y el backend avisa
+      # en el log de que nadie lo vigila.
+      HEARTBEAT_URL: ${HEARTBEAT_URL-}
+      HEARTBEAT_SECONDS: ${HEARTBEAT_SECONDS-60}
+
+      SAMPLE_SECONDS: ${SAMPLE_SECONDS-15}
+      # Retención del histórico, en días.
+      HISTORY_DAYS: ${HISTORY_DAYS-30}
+      HISTORY_INCIDENT_DAYS: ${HISTORY_INCIDENT_DAYS-180}
+
+      AUDIT_FILE: /app/data/audit.jsonl
+      USERS_FILE: /app/data/users.json
+      CONFIG_FILE: /app/data/config.json
+      HISTORY_FILE: /app/data/historia.db
+      PORT: "8787"
+    volumes:
+      # Usuarios, secretos de los canales, auditoría e histórico. Nada de
+      # esto puede vivir en la imagen: una imagen con credenciales dentro se
+      # copia entera, y además se perdería en cada despliegue.
+      - audit:/app/data
+    expose:
+      - "8787"
+    depends_on:
+      db:
+        # No «arrancada»: **sana**. La diferencia importa, ver abajo.
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # Base de datos de demostración
+  # ------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    # pg_stat_statements hay que precargarla: no se activa en caliente.
+    #
+    # `track=top` y no `all`: con `all` se registran también las
+    # comprobaciones internas de clave foránea, que en esta base eran 360.000
+    # llamadas y el 57 % del tiempo total. El Profiler acababa señalando
+    # ruido del motor en vez de las consultas de la aplicación.
+    #
+    # OJO: dentro de un bloque plegado (`>`) un `#` NO es un comentario,
+    # es un argumento más. Por eso los comentarios van aquí fuera.
+    command: >
+      postgres
+      -c shared_preload_libraries=pg_stat_statements
+      -c pg_stat_statements.track=top
+      -c pg_stat_statements.max=5000
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD · copia .env.example a .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sentinel}
+      SENTINEL_RO_PASSWORD: ${SENTINEL_RO_PASSWORD:?falta SENTINEL_RO_PASSWORD · copia .env.example a .env}
+    volumes:
+      # Los scripts de ./db/init corren UNA sola vez, con el volumen vacío.
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # El -h 127.0.0.1 no es decorativo: durante la inicialización Postgres
+      # ya responde por socket Unix pero todavía NO por TCP. Sin forzar TCP,
+      # la sonda daría «sana» a mitad del init y la API arrancaría contra una
+      # base sin esquema ni rol.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d ${POSTGRES_DB:-sentinel}"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      # El init inserta unas 800.000 filas en total: en un equipo lento eso
+      # pasa de dos minutos. Durante start_period los fallos no cuentan.
+      start_period: 180s
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    restart: unless-stopped
+
+volumes:
+  audit:
+  pgdata:

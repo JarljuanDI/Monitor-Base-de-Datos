@@ -1,0 +1,19 @@
+# Finales de línea: LF siempre, también al sacar el código en Windows.
+#
+# No es cosmético. Este proyecto se despliega en Linux, y un script con
+# finales CRLF falla allá con «bad interpreter: /usr/bin/env bash^M» — un
+# error que no dice lo que pasa y que cuesta una tarde la primera vez.
+* text=auto eol=lf
+
+# Explícito en lo que se ejecuta, por si alguien cambia la regla de arriba.
+*.sh      text eol=lf
+*.yml     text eol=lf
+Dockerfile text eol=lf
+Caddyfile text eol=lf
+nginx.conf text eol=lf
+
+# Binarios: que git no los toque.
+*.png     binary
+*.jpg     binary
+*.ico     binary
+*.tar.gz  binary

@@ -1,0 +1,19 @@
+node_modules
+dist
+dist-ssr
+.env
+.env.local
+.env.*.local
+*.local
+npm-debug.log*
+.DS_Store
+.vite
+
+# Datos del backend: usuarios (hashes), secretos de los canales y auditoría.
+# Nunca al repositorio.
+data/
+api/data/
+.tmp-*
+
+# El paquete para instalar sin internet: 250 MB que no van al repositorio.
+sentinel-offline-*.tar.gz
